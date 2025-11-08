@@ -1,3 +1,4 @@
+const API_URL = "http://localhost:5000";
 let tasks = [];
 
 // Motivational sentences
@@ -14,36 +15,47 @@ const motivationalTexts = [
   "Stay focused, you're winning! 🎯"
 ];
 
-// Add a new task
-const addTask = () => {
-  const taskInput = document.getElementById("task-input");
-  const text = taskInput.value.trim();
-  if (text) {
-    tasks.push({ text, completed: false });
-    taskInput.value = "";
-    renderTasks();
-  }
+// 🟢 Load all tasks from backend
+const loadTasks = async () => {
+  const res = await fetch(`${API_URL}/tasks`);
+  tasks = await res.json();
+  renderTasks();
 };
 
-// Render all tasks
+// 🟢 Add a new task
+const addTask = async () => {
+  const taskInput = document.getElementById("task-input");
+  const text = taskInput.value.trim();
+  if (!text) return;
+
+  const res = await fetch(`${API_URL}/tasks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  const newTask = await res.json();
+  tasks.push(newTask);
+  taskInput.value = "";
+  renderTasks();
+};
+
+// 🟢 Render all tasks
 const renderTasks = () => {
   const taskList = document.getElementById("task-list");
   taskList.innerHTML = "";
 
-  // ✅ Show welcome message if no tasks exist
   if (tasks.length === 0) {
     const welcomeMsg = document.createElement("li");
     welcomeMsg.classList.add("welcome-message");
     welcomeMsg.innerHTML = `<p>Welcome! Start by adding your first task 🚀</p>`;
     taskList.appendChild(welcomeMsg);
 
-    // Reset motivational message when empty
     const messageElement = document.querySelector(".details-container p");
     messageElement.textContent = "Welcome back! Let’s get started 💪";
-    return; // stop here — don’t render tasks
+    updateProgress();
+    return;
   }
 
-  // Render normal tasks
   tasks.forEach((task, index) => {
     const li = document.createElement("li");
     li.classList.add("task-item");
@@ -61,7 +73,6 @@ const renderTasks = () => {
       </div>
     `;
 
-    // Event listeners
     li.querySelector(".checkbox").addEventListener("change", () => toggleTaskCompleted(index));
     li.querySelector(".delete-btn").addEventListener("click", () => deleteTask(index));
     li.querySelector(".edit-btn").addEventListener("click", () => editTask(index));
@@ -72,22 +83,23 @@ const renderTasks = () => {
   updateProgress();
 };
 
-// Toggle task completion
-const toggleTaskCompleted = (index) => {
-  tasks[index].completed = !tasks[index].completed;
+// 🟢 Toggle task completion (backend sync)
+const toggleTaskCompleted = async (index) => {
+  const task = tasks[index];
+  await fetch(`${API_URL}/tasks/${task.id}`, { method: "PUT" });
+  task.completed = !task.completed;
   renderTasks();
 
   const messageElement = document.querySelector(".details-container p");
   const completedCount = tasks.filter(t => t.completed).length;
   const totalCount = tasks.length;
 
-  // Fade transition
   messageElement.style.opacity = 0;
 
   setTimeout(() => {
     if (totalCount > 0 && completedCount === totalCount) {
       messageElement.textContent = "🎉 All tasks completed! You nailed it! 🏆";
-    } else if (tasks[index].completed) {
+    } else if (task.completed) {
       const randomMsg = motivationalTexts[Math.floor(Math.random() * motivationalTexts.length)];
       messageElement.textContent = randomMsg;
     } else {
@@ -97,13 +109,15 @@ const toggleTaskCompleted = (index) => {
   }, 250);
 };
 
-// Delete task
-const deleteTask = (index) => {
+// 🟢 Delete task (backend sync)
+const deleteTask = async (index) => {
+  const task = tasks[index];
+  await fetch(`${API_URL}/tasks/${task.id}`, { method: "DELETE" });
   tasks.splice(index, 1);
   renderTasks();
 };
 
-// Edit task
+// 🟢 Edit task (frontend only for now)
 const editTask = (index) => {
   const newText = prompt("Edit your task:", tasks[index].text);
   if (newText !== null && newText.trim() !== "") {
@@ -112,7 +126,7 @@ const editTask = (index) => {
   }
 };
 
-// Update progress bar & completed count
+// 🟢 Update progress
 const updateProgress = () => {
   const completed = tasks.filter(t => t.completed).length;
   const total = tasks.length;
@@ -122,12 +136,18 @@ const updateProgress = () => {
   document.getElementById("numbers").textContent = `${completed}/${total}`;
 };
 
-// 🟢 Ensure welcome message shows on load
-document.addEventListener("DOMContentLoaded", () => {
-  renderTasks();
+// 🟢 Load tasks on page start + set footer year
+document.addEventListener("DOMContentLoaded", async () => {
+  await loadTasks();
+
+  const footer = document.querySelector(".footer p");
+  if (footer) {
+    const year = new Date().getFullYear();
+    footer.innerHTML = `© ${year} <span id="app-name">Zentask</span>. All rights reserved.`;
+  }
 });
 
-// Form submit listener
+// 🟢 Form submit
 document.getElementById("task-form").addEventListener("submit", (e) => {
   e.preventDefault();
   addTask();
